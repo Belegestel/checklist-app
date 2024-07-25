@@ -25,6 +25,14 @@ do the laundry
 <?> is this condition true?
     <yes>
     Wonderful
+    <?> Pretty, isn't it?
+      <yes>
+        # Poggers!
+      </yes>
+      <yesn't>
+        # Not poggers!
+      </yesn't>
+    </?>
     </yes>
     <no>
     Shit

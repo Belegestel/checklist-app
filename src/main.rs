@@ -1,3 +1,5 @@
+use checklist_app::checklists;
 fn main() {
-    println!("Hello, world!");
+    let clst = checklists::Checklist::from_file("./checklists/template.chk");
+    println!("{:#?}", clst);
 }

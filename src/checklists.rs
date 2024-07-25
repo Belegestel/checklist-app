@@ -1,5 +1,6 @@
 use std::fs;
 
+#[derive(Debug)]
 pub struct Checklist {
     commands: Vec<Command>,
     path: String,
@@ -14,6 +15,7 @@ impl Checklist {
     }
 }
 
+#[derive(Debug)]
 pub enum Command {
     Box { content: String, },
     Check { content: String, responses: (Option<String>, Option<String>), },
@@ -45,7 +47,7 @@ impl Command {
 fn read_metadata(content: &mut String) -> (Vec<String>) {
     let mut it = content.lines();
     let mut tags = vec![];
-    while true {
+    loop {
         let line = it.next().expect("End of file without reaching the end of metadata section.");
         if line.starts_with("//") { continue; }
         if line.starts_with("tags: ") {
@@ -53,7 +55,7 @@ fn read_metadata(content: &mut String) -> (Vec<String>) {
         }
         if line == "---" { break; }
     }
-    *content = it.collect();
+    *content = it.collect::<Vec<_>>().join("\n");
     (tags)
 }
 
@@ -66,6 +68,7 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
     let mut condition = String::new();
 
     for line in file_content.lines() {
+        println!("{} => {}", reading_to_buf, line);
         let line = line.trim();
         if line.len() != 0 {
             if reading_to_buf != 0 {
@@ -75,7 +78,7 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                     // Handle after the reading finishes
                     if reading_to_buf == 0 {
                         if buftype == "box" {
-                            commands.push(Command::make_box(buffer));
+                            commands.push(Command::make_box(buffer.trim().to_string()));
                             buffer = String::new();
                         }
                         else if buftype == "?" {
@@ -122,7 +125,8 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                 else {
                     buffer += line;
                     buffer += "\n";
-                    if line == format!("<{}>", buftype) { 
+                    if line.starts_with(&format!("<{}>", buftype)) { 
+                        println!("Yessir {}", line);
                         reading_to_buf += 1; 
                     }
                 }
@@ -133,11 +137,13 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                 if line == "<box>" { 
                     reading_to_buf = 1;
                     buftype = "box";
+                    continue;
                 }
                 else if line.starts_with("<?>") {
                     reading_to_buf = 1;
                     buftype = "?";
                     condition = line.splitn(2, " ").skip(1).collect();
+                    continue;
                 }
 
                 // Not buffered
@@ -153,7 +159,7 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                     let mut variants = line.next().unwrap().splitn(2, ";");
                     let text = match line.next() { Some(v) => v, None => "", }.to_string();
                     let variants = (
-                        match variants.next() { Some(v) => Some(v.to_string()), None => None },
+                        match variants.next() { Some(v) => Some(v[1..].to_string()), None => None },
                         match variants.next() { Some(v) => Some(v.to_string()), None => None },
                     );
                     commands.push(Command::make_check(text, variants));
