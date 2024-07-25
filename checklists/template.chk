@@ -1,0 +1,37 @@
+tags: TEST
+---
+
+<box>
+Condition:
+You want to test the functionality of the checklist app
+</box>
+
+// inline comment, not visible
+# This is a comment visible in the checklist
+
+// Standard check
+do the laundry
+
+// Custom responses for "check" or "defer". Semicolon separated. Prefix with "= " to mark custom responses.
+= <obv;maybe later> check if this works
+
+// Non-deferrable check
+= <definitely> This must work
+
+// Horizontal break
+<break>
+
+// Conditional (use <?> to indicate conditionals)
+<?> is this condition true?
+    <yes>
+    Wonderful
+    </yes>
+    <no>
+    Shit
+    </no>
+</?>
+
+// Link. Name displayed. Use relative path from root
+// [[another_one.chk]] or [[.\another_one.chk]] or [[./another_one.chk]]
+# Go there [[another_one.chk]]
+// Links are usable within boxes, comments
