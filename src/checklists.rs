@@ -1,4 +1,5 @@
 use std::fs;
+use walkdir;
 
 #[derive(Debug)]
 pub struct Checklist {
@@ -57,6 +58,19 @@ fn read_metadata(content: &mut String) -> (Vec<String>) {
     }
     *content = it.collect::<Vec<_>>().join("\n");
     (tags)
+}
+
+pub fn get_all_checklists(path: &str) -> Vec<Checklist> {
+    let mut res = vec![];
+    for entry in walkdir::WalkDir::new(path) {
+        let e = entry.unwrap();
+        let e = e.path().to_str().unwrap();
+        if e.ends_with(".chk") {
+            let cl = Checklist::from_file(e);
+            res.push(cl);
+        }
+    }
+    res
 }
 
 fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {

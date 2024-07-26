@@ -1,5 +1,8 @@
 use checklist_app::checklists;
+use checklist_app::interface;
+use checklist_app::settings;
 fn main() {
-    let clst = checklists::Checklist::from_file("./checklists/template.chk");
+    let mut settings = settings::Settings::read_settings();
+    let clst = checklists::get_all_checklists("./checklists/");
     println!("{:#?}", clst);
 }
