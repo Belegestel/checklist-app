@@ -1,11 +1,11 @@
 use std::fs;
 use walkdir;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Checklist {
-    commands: Vec<Command>,
-    path: String,
-    tags: Vec<String>
+    pub commands: Vec<Command>,
+    pub path: String,
+    pub tags: Vec<String>
 }
 impl Checklist {
     pub fn from_file(path: &str) -> Self {
@@ -16,13 +16,14 @@ impl Checklist {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Command {
     Box { content: String, },
     Check { content: String, responses: (Option<String>, Option<String>), },
     Comment { content: String, },
     Conditional { condition: String, variants: Vec<(String, Vec<Command>)> },
     Break,
+    End,
 }
 impl Command {
     pub fn make_box(content: String) -> Self { Self::Box { content } }
@@ -42,6 +43,7 @@ impl Command {
     pub fn make_comment(content: String) -> Self { Self::Comment { content } }
     pub fn make_conditional(condition: String, variants: Vec<(String, Vec<Command>)>) -> Self { Self::Conditional { condition, variants } }
     pub fn make_break() -> Self { Self::Break }
+    pub fn make_end() -> Self { Self::End }
 }
 
 #[allow(unused_parens)] // more metadata possible in the future
@@ -82,7 +84,6 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
     let mut condition = String::new();
 
     for line in file_content.lines() {
-        println!("{} => {}", reading_to_buf, line);
         let line = line.trim();
         if line.len() != 0 {
             if reading_to_buf != 0 {
@@ -140,7 +141,6 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                     buffer += line;
                     buffer += "\n";
                     if line.starts_with(&format!("<{}>", buftype)) { 
-                        println!("Yessir {}", line);
                         reading_to_buf += 1; 
                     }
                 }
@@ -166,6 +166,9 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                 }
                 else if line == "<break>" {
                     commands.push(Command::make_break());
+                }
+                else if line == "<end>" {
+                    commands.push(Command::make_end());
                 }
                 else if line.starts_with("= ") {
                     let line = line.splitn(2, " ").collect::<String>().chars().skip(1).collect::<String>();

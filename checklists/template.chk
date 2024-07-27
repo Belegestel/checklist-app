@@ -36,6 +36,9 @@ do the laundry
     </yes>
     <no>
     Shit
+
+    // End of checklist
+    <end>
     </no>
 </?>
 

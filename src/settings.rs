@@ -4,7 +4,7 @@ use std::io::Write;
 
 #[derive(Serialize, Deserialize)]
 pub struct Settings {
-    checklist_roots: Vec<String>
+    pub checklist_roots: Vec<String>
 }
 impl Settings {
     fn defaults() -> Self {
@@ -13,7 +13,7 @@ impl Settings {
     pub fn read_settings() -> Self {
         if !std::path::Path::new("./settings.toml").exists() {
             let mut f = std::fs::File::create("settings.toml").expect("Cannot create settings file");
-            write!(f, "{}", toml::to_string(&Self::defaults()).unwrap());
+            write!(f, "{}", toml::to_string(&Self::defaults()).unwrap()).unwrap();
         }
         toml::from_str(&std::fs::read_to_string("./settings.toml").unwrap()).expect("Cannot parse the settings file")
     }
