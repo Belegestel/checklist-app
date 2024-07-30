@@ -80,7 +80,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             },
             checklists::Command::Box { content } => {
                 let content = egui::RichText::new(content).color({
-                    if enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE }
+                    if !enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE }
                 });
                 ui.group(|ui| {
                     ui.label(content);
@@ -128,27 +128,29 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         });
                     }
                 });
-                for (idx, (i, subcommands)) in variants.iter().enumerate() { // Subcommands
-                    let col = if enabled {
-                        if let Response::Cond(i, _) = *resp {
-                            if i == idx { egui::Color32::GREEN }
-                            else { egui::Color32::DARK_GRAY }
+                ui.group(|ui| {
+                    for (idx, (i, subcommands)) in variants.iter().enumerate() { // Subcommands
+                        let col = if enabled {
+                            if let Response::Cond(i, _) = *resp {
+                                if i == idx { egui::Color32::GREEN }
+                                else { egui::Color32::DARK_GRAY }
+                            }
+                            else { egui::Color32::WHITE }
+                        } else { egui::Color32::DARK_GRAY };
+                        ui.label(egui::RichText::new(i).color(col));
+                        if let Response::Cond(ridx, ref mut responses) = *resp {
+                            ui.group(|ui| {
+                                display_checklist(ui, subcommands, responses, idx == ridx && enabled);
+                            });
                         }
-                        else { egui::Color32::WHITE }
-                    } else { egui::Color32::DARK_GRAY };
-                    ui.label(egui::RichText::new(i).color(col));
-                    if let Response::Cond(ridx, ref mut responses) = *resp {
-                        ui.group(|ui| {
-                            display_checklist(ui, subcommands, responses, idx == ridx && enabled);
-                        });
+                        else {
+                            ui.group(|ui| {
+                                // Responses useless, creating dummy vec
+                                display_checklist(ui, subcommands, &mut vec![], false); 
+                            });
+                        }
                     }
-                    else {
-                        ui.group(|ui| {
-                            // Responses useless, creating dummy vec
-                            display_checklist(ui, subcommands, &mut vec![], false); 
-                        });
-                    }
-                }
+                });
             },
             checklists::Command::Break => { ui.separator(); },
             checklists::Command::End => {},
