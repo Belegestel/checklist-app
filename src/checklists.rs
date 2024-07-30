@@ -117,8 +117,10 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                                     }
                                     if depth == 0 {
                                         let local_content = parse_file_content(&local_buf, path);
+                                        println!("Pushing {}: {:#?}", variant, local_content);
                                         local_commands.push((variant, local_content));
                                         variant = String::new();
+                                        local_buf = String::new();
                                     }
                                     else {
                                         local_buf += line;
