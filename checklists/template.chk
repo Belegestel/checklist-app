@@ -35,12 +35,28 @@ do the laundry
     </?>
     </yes>
     <no>
+    <?> Seriously?
+      <yes>
+        # Wrong answer!
+      </yes>
+      <no>
+        # Wrong answer as well!
+      </no>
+      <maybe>
+        # More confidence
+      </maybe>
+      <I don't know>
+        # Oh come on, you do...
+      </I don't know>
+    </?>
     Shit
 
-    // End of checklist
+    // End of checklist. Not mandatory.
     <end>
+
     </no>
 </?>
+<end>
 
 // Link. Name displayed. Use relative path from root
 // [[another_one.chk]] or [[.\another_one.chk]] or [[./another_one.chk]]

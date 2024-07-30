@@ -2,6 +2,7 @@ use crate::checklists;
 use crate::settings;
 use egui;
 use eframe;
+use itertools::Itertools;
 
 struct CurrentChecklist {
     chk_id: usize,
@@ -27,12 +28,13 @@ enum Response {
     None, // For comments and not yet done
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, special_coloring: Option<egui::Color32>) {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool) {
+    while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
             checklists::Command::Comment { content } => { 
                 let content = egui::RichText::new(content).color({
-                    if let Some(c) = special_coloring { c }
+                    if !enabled { egui::Color32::DARK_GRAY }
                     else { egui::Color32::WHITE }
                 });
                 ui.label(content);
@@ -41,7 +43,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             checklists::Command::Check { content, responses } => {
                 ui.horizontal(|ui| {
                     let content = egui::RichText::new(content).color(
-                        if let Some(c) = special_coloring { c }
+                        if !enabled { egui::Color32::DARK_GRAY }
                         else { 
                         match resp {
                             Response::Check => egui::Color32::GREEN,
@@ -52,15 +54,25 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                     ui.label(content);
                     ui.horizontal(|ui| {
                         if let Some(txt) = &responses.0 {
-                            if ui.button(egui::RichText::new(txt).color(egui::Color32::GREEN)).clicked() {
-                                if let Response::Check = *resp { *resp = Response::None; }
-                                else { *resp = Response::Check; }
+                            if enabled {
+                                if ui.button(egui::RichText::new(txt).color(egui::Color32::GREEN)).clicked() {
+                                    if let Response::Check = *resp { *resp = Response::None; }
+                                    else { *resp = Response::Check; }
+                                }
+                            }
+                            else {
+                                ui.add_enabled(false, egui::Button::new(egui::RichText::new(txt).color(egui::Color32::DARK_GRAY)));
                             }
                         }
                         if let Some(txt) = &responses.1 {
-                            if ui.button(egui::RichText::new(txt).color(egui::Color32::YELLOW)).clicked() {
-                                if let Response::Defer = *resp { *resp = Response::None; }
-                                else { *resp = Response::Defer; }
+                            if enabled {
+                                if ui.button(egui::RichText::new(txt).color(egui::Color32::YELLOW)).clicked() {
+                                    if let Response::Defer = *resp { *resp = Response::None; }
+                                    else { *resp = Response::Defer; }
+                                }
+                            }
+                            else {
+                                ui.add_enabled(false, egui::Button::new(egui::RichText::new(txt).color(egui::Color32::DARK_GRAY)));
                             }
                         }
                     });
@@ -68,10 +80,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             },
             checklists::Command::Box { content } => {
                 let content = egui::RichText::new(content).color({
-                    match special_coloring {
-                        Some(c) => c,
-                        None => egui::Color32::WHITE,
-                    }
+                    if enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE }
                 });
                 ui.group(|ui| {
                     ui.label(content);
@@ -79,53 +88,66 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             },
             checklists::Command::Conditional { condition, variants } => {
                 if let Response::None = *resp { 
-                    let condition = egui::RichText::new(condition).color(match special_coloring {
-                        Some(c) => c,
-                        None => egui::Color32::WHITE,
-                    });
+                    let condition = egui::RichText::new(condition).color(
+                        if enabled { egui::Color32::WHITE }
+                        else { egui::Color32::DARK_GRAY }
+                    );
                     ui.label(condition); 
                 }
                 else {
                     ui.label(egui::RichText::new(condition).color(
-                        match special_coloring {
-                            Some(c) => c,
-                            None => egui::Color32::GREEN,
-                        })
+                            if enabled { egui::Color32::WHITE }
+                            else { egui::Color32::DARK_GRAY }
+                        )
                     ); 
                 }
-                for (idx, (i, subcom)) in variants.iter().enumerate() {// Choice display
-                    let col = {
-                        if let Response::Cond(val, _) = *resp {
-                            if let Some(c) = special_coloring { egui::RichText::new(i).color(c) }
-                            else if val == idx { egui::RichText::new(i).color(egui::Color32::GREEN) }
-                            else { egui::RichText::new(i).color(egui::Color32::DARK_GRAY) }
-                        }
-                        else { egui::RichText::new(i) }
-                    };
-                    if ui.button(col).clicked() {
-                        if let Response::Cond(a, _) = *resp {
-                            if a == idx { *resp = Response::None; }
-                            else { *resp = Response::Cond(idx, subcom.iter().map(|_| Response::None).collect()); }
-                        }
-                        else { *resp = Response::Cond(idx, subcom.iter().map(|_| Response::None).collect()); }
+                ui.vertical(|ui| {
+                    for chunk in &variants.iter().enumerate().chunks(3) {
+                        ui.horizontal(|ui| {
+                            for (idx, (i, subcom)) in chunk {// Choice display
+                                let col = {
+                                    if let Response::Cond(val, _) = *resp {
+                                        if !enabled || val != idx { egui::RichText::new(i).color(egui::Color32::DARK_GRAY) }
+                                        else { egui::RichText::new(i).color(egui::Color32::GREEN) }
+                                    }
+                                    else { egui::RichText::new(i) }
+                                };
+                                if enabled {
+                                        if ui.button(col).clicked() {
+                                            if let Response::Cond(a, _) = *resp {
+                                                if a == idx { *resp = Response::None; }
+                                                else { *resp = Response::Cond(idx, subcom.iter().map(|_| Response::None).collect()); }
+                                            }
+                                            else { *resp = Response::Cond(idx, subcom.iter().map(|_| Response::None).collect()); }
+                                        }
+                                }
+                                else {
+                                    ui.add_enabled(false, egui::Button::new(col));
+                                }
+                            }
+                        });
                     }
-                }
+                });
                 for (idx, (i, subcommands)) in variants.iter().enumerate() { // Subcommands
-                    let col = {
+                    let col = if enabled {
                         if let Response::Cond(i, _) = *resp {
                             if i == idx { egui::Color32::GREEN }
                             else { egui::Color32::DARK_GRAY }
                         }
                         else { egui::Color32::WHITE }
-                    };
+                    } else { egui::Color32::DARK_GRAY };
                     ui.label(egui::RichText::new(i).color(col));
                     if let Response::Cond(ridx, ref mut responses) = *resp {
-                        let col = if idx == ridx { None } else { Some(egui::Color32::DARK_GRAY) };
                         ui.group(|ui| {
-                            display_checklist(ui, subcommands, responses, col);
+                            display_checklist(ui, subcommands, responses, idx == ridx && enabled);
                         });
                     }
-                    //todo!(); // Display when none selected
+                    else {
+                        ui.group(|ui| {
+                            // Responses useless, creating dummy vec
+                            display_checklist(ui, subcommands, &mut vec![], false); 
+                        });
+                    }
                 }
             },
             checklists::Command::Break => { ui.separator(); },
@@ -162,7 +184,7 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        display_checklist(ui, &chk.commands, &mut chk_data.responses, None);
+                        display_checklist(ui, &chk.commands, &mut chk_data.responses, true);
                     });
                 }
             });
