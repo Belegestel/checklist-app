@@ -153,7 +153,13 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 });
             },
             checklists::Command::Break => { ui.separator(); },
-            checklists::Command::End => {},
+            checklists::Command::End => {
+                let txt = egui::RichText::new("End of checklist").heading();
+                if ui.button(txt).clicked() {
+                    todo!();
+                }
+                println!("END OF CHECKLIST NOT IMPLEMENTED");
+            },
             _ => panic!(),
         };
     }
