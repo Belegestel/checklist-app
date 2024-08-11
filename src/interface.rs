@@ -29,6 +29,26 @@ enum Response {
     None, // For comments and not yet done
 }
 
+enum ChecklistAction {
+    Nothing,
+    Pop(usize),
+    Prepend(usize),
+}
+
+fn parse_text(ui: &mut egui::Ui, text: &str) -> Option<ChecklistAction> {
+    // Everything from outisde of indices into labels. Everything within the brackets into
+    // hyperlinks with proper names and correct `ChecklistAction`s
+    // Checklists in a vector have their paths encoded, so choosing the right one shouldn't be much
+    // of a problem. It'd be best if we'd get a hashmap name -> index. It could be precomputed
+    // before the main loop, as file changes during execution are not allowed.
+    let opening: Vec<_> = text.match_indices("[[").collect();
+    let closing: Vec<_> = text.match_indices("]]").collect();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+    });
+    None
+}
+
 fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>) -> Option<usize> {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {

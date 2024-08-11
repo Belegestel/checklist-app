@@ -61,4 +61,4 @@ do the laundry
 // Link. Name displayed. Use relative path from root
 // [[another_one.chk]] or [[.\another_one.chk]] or [[./another_one.chk]]
 # Go there [[another_one.chk]]
-// Links are usable within boxes, comments
+// Links are usable within boxes and comments
