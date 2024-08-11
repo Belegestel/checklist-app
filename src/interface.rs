@@ -29,7 +29,7 @@ enum Response {
     None, // For comments and not yet done
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>) {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>) -> Option<usize> {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
@@ -157,13 +157,14 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             checklists::Command::End => {
                 let txt = egui::RichText::new("End of checklist").heading();
                 if ui.button(txt).clicked() {
-                    todo!();
+                    return Some(0)
                 }
                 println!("END OF CHECKLIST NOT IMPLEMENTED AND NO GRAY OUT");
             },
             _ => panic!(),
         };
     }
+    None
 }
 
 pub fn run_pc_app(settings: &mut settings::Settings) {
@@ -189,13 +190,17 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                 });
             });
             egui::CentralPanel::default().show(ctx, |ui| {
+                let mut ret_val = None;
                 if current_checklist.borrow().len() > 0 {
                     let chk_data = &mut (*current_checklist.borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist);
+                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist);
                     });
+                }
+                if let Some(idx) = ret_val {
+                    current_checklist.borrow_mut().remove(idx);
                 }
             });
         });
