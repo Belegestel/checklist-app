@@ -3,6 +3,7 @@ use crate::settings;
 use egui;
 use eframe;
 use itertools::Itertools;
+use std::{ rc::Rc, cell::RefCell };
 
 struct CurrentChecklist {
     chk_id: usize,
@@ -28,7 +29,7 @@ enum Response {
     None, // For comments and not yet done
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool) {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>) {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
@@ -140,13 +141,13 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         ui.label(egui::RichText::new(i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                display_checklist(ui, subcommands, responses, idx == ridx && enabled);
+                                display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec);
                             });
                         }
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                display_checklist(ui, subcommands, &mut vec![], false); 
+                                display_checklist(ui, subcommands, &mut vec![], false, clst_vec); 
                             });
                         }
                     }
@@ -158,7 +159,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 if ui.button(txt).clicked() {
                     todo!();
                 }
-                println!("END OF CHECKLIST NOT IMPLEMENTED");
+                println!("END OF CHECKLIST NOT IMPLEMENTED AND NO GRAY OUT");
             },
             _ => panic!(),
         };
@@ -168,7 +169,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
 pub fn run_pc_app(settings: &mut settings::Settings) {
     let clst = checklists::get_all_checklists("./checklists/");
 
-    let mut current_checklist: Option<CurrentChecklist> = None;
+    let mut current_checklist: Rc<RefCell<Vec<CurrentChecklist>>> = Rc::new(RefCell::new(vec![]));
 
     let _ = eframe::run_simple_native(
         "Simlpe checklists", 
@@ -180,7 +181,7 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                         ui.horizontal(|ui| {
                             if ui.button(&c.path).clicked() {
                                 println!("{} clicked!", c.path);
-                                current_checklist = Some(CurrentChecklist::from_checklist(idx, &clst));
+                                current_checklist = Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)]));
                             }
                             ui.label(c.tags.join(" "));
                         });
@@ -188,11 +189,12 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                 });
             });
             egui::CentralPanel::default().show(ctx, |ui| {
-                if let Some(ref mut chk_data) = &mut current_checklist {
+                if current_checklist.borrow().len() > 0 {
+                    let chk_data = &mut (*current_checklist.borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        display_checklist(ui, &chk.commands, &mut chk_data.responses, true);
+                        display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist);
                     });
                 }
             });
