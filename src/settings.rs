@@ -2,7 +2,7 @@ use serde::{ Serialize, Deserialize };
 use toml;
 use std::io::Write;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct Settings {
     pub checklist_roots: Vec<String>
 }

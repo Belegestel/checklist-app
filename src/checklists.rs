@@ -8,15 +8,18 @@ pub struct Checklist {
     pub tags: Vec<String>
 }
 impl Checklist {
-    pub fn from_file(path: &str) -> Self {
+    pub fn from_file(path: &str, root: &str) -> Self {
         let mut contents = fs::read_to_string(path).expect("Not able to read from file");
         let tags = read_metadata(&mut contents); 
-        let commands = parse_file_content(&contents, path);
-        Checklist { commands, path: path.to_string(), tags }
+        let mut commands = parse_file_content(&contents, path);
+        if !commands.ends_with(&[Command::End]) { commands.push(Command::End); }
+        let mut path = path.to_string().trim_start_matches(root).to_string();
+        path.insert_str(0, "./");
+        Checklist { commands, path, tags }
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     Box { content: String, },
     Check { content: String, responses: (Option<String>, Option<String>), },
@@ -62,14 +65,16 @@ fn read_metadata(content: &mut String) -> (Vec<String>) {
     (tags)
 }
 
-pub fn get_all_checklists(path: &str) -> Vec<Checklist> {
+pub fn get_all_checklists(settings: &crate::settings::Settings) -> Vec<Checklist> {
     let mut res = vec![];
-    for entry in walkdir::WalkDir::new(path) {
-        let e = entry.unwrap();
-        let e = e.path().to_str().unwrap();
-        if e.ends_with(".chk") {
-            let cl = Checklist::from_file(e);
-            res.push(cl);
+    for path in settings.checklist_roots.iter() {
+        for entry in walkdir::WalkDir::new(path) {
+            let e = entry.unwrap();
+            let e = e.path().to_str().unwrap();
+            if e.ends_with(".chk") {
+                let cl = Checklist::from_file(e, &path);
+                res.push(cl);
+            }
         }
     }
     res
@@ -117,7 +122,6 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                                     }
                                     if depth == 0 {
                                         let local_content = parse_file_content(&local_buf, path);
-                                        println!("Pushing {}: {:#?}", variant, local_content);
                                         local_commands.push((variant, local_content));
                                         variant = String::new();
                                         local_buf = String::new();

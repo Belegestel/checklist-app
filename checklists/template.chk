@@ -56,9 +56,10 @@ do the laundry
 
     </no>
 </?>
-<end>
 
 // Link. Name displayed. Use relative path from root
 // [[another_one.chk]] or [[.\another_one.chk]] or [[./another_one.chk]]
-# Go there [[another_one.chk]]
+# Go there [[another_one.chk]] or here [[./another_one.chk]], thank you.
 // Links are usable within boxes and comments
+
+<end>

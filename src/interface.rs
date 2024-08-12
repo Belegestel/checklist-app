@@ -4,6 +4,7 @@ use egui;
 use eframe;
 use itertools::Itertools;
 use std::{ rc::Rc, cell::RefCell };
+use std::collections::HashMap;
 
 struct CurrentChecklist {
     chk_id: usize,
@@ -35,31 +36,62 @@ enum ChecklistAction {
     Prepend(usize),
 }
 
-fn parse_text(ui: &mut egui::Ui, text: &str) -> Option<ChecklistAction> {
+fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String, usize>, enabled: bool) -> ChecklistAction {
     // Everything from outisde of indices into labels. Everything within the brackets into
     // hyperlinks with proper names and correct `ChecklistAction`s
     // Checklists in a vector have their paths encoded, so choosing the right one shouldn't be much
     // of a problem. It'd be best if we'd get a hashmap name -> index. It could be precomputed
     // before the main loop, as file changes during execution are not allowed.
-    let opening: Vec<_> = text.match_indices("[[").collect();
-    let closing: Vec<_> = text.match_indices("]]").collect();
+    // Sources:
+    // https://github.com/emilk/egui/discussions/1495
+    // ui.link at
+    // https://github.com/emilk/egui/blob/master/crates/egui_demo_lib/src/demo/widget_gallery.rs
+    let opening: Vec<usize> = text.match_indices("[[").map(|x| x.0).collect();
+    let closing: Vec<usize> = text.match_indices("]]").map(|x| x.0).collect();
+    let label_color = if enabled { egui::Color32::WHITE } else { egui::Color32::DARK_GRAY };
+    let link_color = if enabled { egui::Color32::LIGHT_BLUE } else { egui::Color32::DARK_GRAY };
+    let mut res = ChecklistAction::Nothing;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
+        let mut previous_end = 0;
+        for (start, end) in opening.iter().zip(closing.iter()) {
+            ui.label(egui::RichText::new(&text[previous_end..*start]).color(label_color));
+            let mut path = text[*start + 2 .. *end].to_owned();
+            if !path.starts_with("./") { path.insert_str(0, "./"); }
+            if let Some(idx) = checklist_name_map.get(&path) {
+                if enabled {
+                    if ui.link(egui::RichText::new(path).color(link_color)).clicked() {
+                        res = ChecklistAction::Prepend(*idx);
+                    }
+                }
+                else {
+                    ui.add_enabled(false, egui::Link::new(egui::RichText::new(path).color(link_color)));
+                }
+            }
+            else {
+                ui.label(egui::RichText::new(&text[*start..*end + 2]).color(label_color));
+            }
+            previous_end = end + 2;
+        }
+        if previous_end < text.len() - 1 { 
+            ui.label(egui::RichText::new(&text[previous_end..text.len() - 1]).color(label_color));
+        }
     });
-    None
+    res
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>) -> Option<usize> {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>) -> ChecklistAction {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
             checklists::Command::Comment { content } => { 
-                let content = egui::RichText::new(content).color({
-                    if !enabled { egui::Color32::DARK_GRAY }
-                    else { egui::Color32::WHITE }
-                });
-                ui.label(content);
-                println!("LINKS NOT IMPLEMENTED");
+                let color = if !enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE };
+                let res = parse_text(ui, content, clst_name_map, enabled);
+                if let ChecklistAction::Prepend(idx) = res { 
+                    return res;
+                }
+                let content = egui::RichText::new(content).color(color);
+                // ui.label(content);
             },
             checklists::Command::Check { content, responses } => {
                 ui.horizontal(|ui| {
@@ -161,13 +193,13 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         ui.label(egui::RichText::new(i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec);
+                                display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map);
                             });
                         }
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                display_checklist(ui, subcommands, &mut vec![], false, clst_vec); 
+                                display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map); 
                             });
                         }
                     }
@@ -176,21 +208,29 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             checklists::Command::Break => { ui.separator(); },
             checklists::Command::End => {
                 let txt = egui::RichText::new("End of checklist").heading();
-                if ui.button(txt).clicked() {
-                    return Some(0)
+                if enabled {
+                    if ui.button(txt).clicked() {
+                        return ChecklistAction::Pop(0);
+                    }
                 }
-                println!("END OF CHECKLIST NOT IMPLEMENTED AND NO GRAY OUT");
+                else {
+                    ui.add_enabled(false, egui::Button::new(txt));
+                }
             },
             _ => panic!(),
         };
     }
-    None
+    ChecklistAction::Nothing
 }
 
 pub fn run_pc_app(settings: &mut settings::Settings) {
-    let clst = checklists::get_all_checklists("./checklists/");
+    let clst = checklists::get_all_checklists(settings);
 
     let mut current_checklist: Rc<RefCell<Vec<CurrentChecklist>>> = Rc::new(RefCell::new(vec![]));
+    let mut checklist_name_map: HashMap<String, usize> = HashMap::new();
+    for (idx, i) in clst.iter().enumerate() {
+        checklist_name_map.insert(i.path.clone(), idx);
+    }
 
     let _ = eframe::run_simple_native(
         "Simlpe checklists", 
@@ -201,7 +241,6 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                     for (idx, c) in clst.iter().enumerate() {
                         ui.horizontal(|ui| {
                             if ui.button(&c.path).clicked() {
-                                println!("{} clicked!", c.path);
                                 current_checklist = Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)]));
                             }
                             ui.label(c.tags.join(" "));
@@ -210,17 +249,20 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                 });
             });
             egui::CentralPanel::default().show(ctx, |ui| {
-                let mut ret_val = None;
+                let mut ret_val = ChecklistAction::Nothing;
                 if current_checklist.borrow().len() > 0 {
                     let chk_data = &mut (*current_checklist.borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist);
+                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map);
                     });
                 }
-                if let Some(idx) = ret_val {
+                if let ChecklistAction::Pop(idx) = ret_val {
                     current_checklist.borrow_mut().remove(idx);
+                }
+                else if let ChecklistAction::Prepend(idx) = ret_val {
+                    current_checklist.borrow_mut().insert(0, CurrentChecklist::from_checklist(idx, &clst));
                 }
             });
         });
