@@ -73,8 +73,8 @@ fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String
             }
             previous_end = end + 2;
         }
-        if previous_end < text.len() - 1 { 
-            ui.label(egui::RichText::new(&text[previous_end..text.len() - 1]).color(label_color));
+        if previous_end < text.len() { 
+            ui.label(egui::RichText::new(&text[previous_end..text.len()]).color(label_color));
         }
     });
     res
@@ -85,13 +85,9 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
             checklists::Command::Comment { content } => { 
-                let color = if !enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE };
                 let res = parse_text(ui, content, clst_name_map, enabled);
-                if let ChecklistAction::Prepend(idx) = res { 
-                    return res;
-                }
-                let content = egui::RichText::new(content).color(color);
-                // ui.label(content);
+                if let ChecklistAction::Nothing = res {}
+                else { return res }
             },
             checklists::Command::Check { content, responses } => {
                 ui.horizontal(|ui| {
@@ -132,12 +128,12 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 });
             },
             checklists::Command::Box { content } => {
-                let content = egui::RichText::new(content).color({
-                    if !enabled { egui::Color32::DARK_GRAY } else { egui::Color32::WHITE }
-                });
+                let mut res = ChecklistAction::Nothing;
                 ui.group(|ui| {
-                    ui.label(content);
+                    res = parse_text(ui, content, clst_name_map, enabled);
                 });
+                if let ChecklistAction::Nothing = res {}
+                else { return res }
             },
             checklists::Command::Conditional { condition, variants } => {
                 if let Response::None = *resp { 
@@ -181,6 +177,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         });
                     }
                 });
+                let mut ret_val = ChecklistAction::Nothing;
                 ui.group(|ui| {
                     for (idx, (i, subcommands)) in variants.iter().enumerate() { // Subcommands
                         let col = if enabled {
@@ -193,17 +190,23 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         ui.label(egui::RichText::new(i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map);
+                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map);
+                                if let ChecklistAction::Nothing = val {}
+                                else { ret_val = val; }
                             });
                         }
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map); 
+                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map); 
+                                if let ChecklistAction::Nothing = val {}
+                                else { ret_val = val; }
                             });
                         }
                     }
                 });
+                if let ChecklistAction::Nothing = ret_val {}
+                else { return ret_val; }
             },
             checklists::Command::Break => { ui.separator(); },
             checklists::Command::End => {
@@ -229,7 +232,8 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
     let mut current_checklist: Rc<RefCell<Vec<CurrentChecklist>>> = Rc::new(RefCell::new(vec![]));
     let mut checklist_name_map: HashMap<String, usize> = HashMap::new();
     for (idx, i) in clst.iter().enumerate() {
-        checklist_name_map.insert(i.path.clone(), idx);
+        let v = checklist_name_map.insert(i.path.clone(), idx);
+        if let Some(_) = v { println!("Warning, duplicate name: {}!", i.path); }
     }
 
     let _ = eframe::run_simple_native(
