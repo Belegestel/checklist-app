@@ -80,7 +80,7 @@ fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String
     res
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize) -> ChecklistAction {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize, complete_tasks_no: &mut usize) -> ChecklistAction {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
@@ -104,6 +104,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         match resp {
                             Response::Defer => *deferred_tasks_no += 1,
                             Response::None => *incomplete_tasks_no += 1,
+                            Response::Check => *complete_tasks_no += 1,
                             _ => {}
                         };
                     }
@@ -143,6 +144,10 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 else { return res }
             },
             checklists::Command::Conditional { condition, variants } => {
+                if enabled {
+                    if let Response::None = *resp { *incomplete_tasks_no += 1; }
+                    else { *complete_tasks_no += 1 }
+                }
                 if let Response::None = *resp { 
                     let condition = egui::RichText::new(condition).color(
                         if enabled { egui::Color32::WHITE }
@@ -197,7 +202,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         ui.label(egui::RichText::new(i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no);
+                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no);
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -205,7 +210,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no); 
+                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no); 
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -266,6 +271,12 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
         if let Some(_) = v { println!("Warning, duplicate name: {}!", i.path); }
     }
 
+    let mut deferred: usize = 0;
+    let mut incomplete: usize = 0;
+    let mut complete: usize = 0;
+
+    let mut want_to_end_checklist = false;
+
     let _ = eframe::run_simple_native(
         "Simlpe checklists", 
         eframe::NativeOptions::default(), 
@@ -282,16 +293,45 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                     }
                 });
             });
+            if current_checklist.borrow().len() != 0 {
+                egui::TopBottomPanel::top("top_progress_counter").show(ctx, |ui|{
+                    ui.horizontal(|ui| {
+                        let total_tasks = complete + incomplete + deferred;
+                        let compl_ratio = if total_tasks == 0 { 0 } else { 100 * complete / total_tasks };
+                        let incom_ratio = if total_tasks == 0 { 0 } else { 100 * incomplete / total_tasks };
+                        let defer_ratio = if total_tasks == 0 { 0 } else { 100 * deferred / total_tasks };
+                        ui.label(format!("Complete: {} ({:.1}%)", complete, compl_ratio));
+                        ui.label(format!("Incomplete: {} ({:.1}%)", incomplete, incom_ratio));
+                        ui.label(format!("Deferred: {} ({:.1}%)", deferred, defer_ratio));
+                        let btn = egui::Button::new(egui::RichText::new("x").color(
+                            if want_to_end_checklist { egui::Color32::WHITE }
+                            else { egui::Color32::RED }
+                        ));
+                        let btn = if want_to_end_checklist { btn.fill(egui::Color32::RED) } else { btn };
+                        // if want_to_end_checklist { btn.fill(egui::Color32::RED); }
+                        if ui.add(btn).clicked() {
+                            want_to_end_checklist = !want_to_end_checklist;
+                        }
+                        if want_to_end_checklist {
+                            if ui.button("End checklists now?").clicked() {
+                                current_checklist = Rc::new(RefCell::new(vec![]));
+                                want_to_end_checklist = false;
+                            }
+                        }
+                    });
+                });
+            }
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut ret_val = ChecklistAction::Nothing;
-                let mut deferred: usize = 0;
-                let mut incomplete: usize = 0;
                 if current_checklist.borrow().len() > 0 {
                     let chk_data = &mut (*current_checklist.borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map, &mut incomplete, &mut deferred);
+                        deferred = 0;
+                        incomplete = 0;
+                        complete = 0;
+                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map, &mut incomplete, &mut deferred, &mut complete);
                     });
                 }
                 if let ChecklistAction::Pop(idx) = ret_val {
