@@ -80,7 +80,7 @@ fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String
     res
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>) -> ChecklistAction {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize) -> ChecklistAction {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
@@ -94,12 +94,19 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                     let content = egui::RichText::new(content).color(
                         if !enabled { egui::Color32::DARK_GRAY }
                         else { 
-                        match resp {
-                            Response::Check => egui::Color32::GREEN,
-                            Response::Defer => egui::Color32::YELLOW,
-                            _ => egui::Color32::WHITE,
-                        }
+                            match resp {
+                                Response::Check => egui::Color32::GREEN,
+                                Response::Defer => egui::Color32::YELLOW,
+                                _ => egui::Color32::WHITE,
+                            }
                     });
+                    if enabled {
+                        match resp {
+                            Response::Defer => *deferred_tasks_no += 1,
+                            Response::None => *incomplete_tasks_no += 1,
+                            _ => {}
+                        };
+                    }
                     ui.label(content);
                     ui.horizontal(|ui| {
                         if let Some(txt) = &responses.0 {
@@ -190,7 +197,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         ui.label(egui::RichText::new(i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map);
+                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no);
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -198,7 +205,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map); 
+                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no); 
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -212,8 +219,31 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
             checklists::Command::End => {
                 let txt = egui::RichText::new("End of checklist").heading();
                 if enabled {
-                    if ui.button(txt).clicked() {
+                    let is_checklist_finished = *incomplete_tasks_no == 0 && *deferred_tasks_no == 0;
+                    let color = if is_checklist_finished {
+                        egui::Color32::WHITE
+                    }
+                    else {
+                        egui::Color32::YELLOW
+                    };
+                    let btn = egui::Button::new(txt.color(color));
+                    let btn = ui.add_enabled(
+                        is_checklist_finished,
+                        btn
+                    );
+                    if btn.clicked() && is_checklist_finished {
                         return ChecklistAction::Pop(0);
+                    }
+                    if !is_checklist_finished {
+                        if *incomplete_tasks_no == 0 {
+                            ui.label(format!("Deferred: {}", *deferred_tasks_no));
+                        }
+                        else if *deferred_tasks_no == 0 {
+                            ui.label(format!("Incomplete: {}", *incomplete_tasks_no));
+                        }
+                        else {
+                            ui.label(format!("Incomplete: {}, deferred: {}", *incomplete_tasks_no, *deferred_tasks_no));
+                        }
                     }
                 }
                 else {
@@ -254,12 +284,14 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
             });
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut ret_val = ChecklistAction::Nothing;
+                let mut deferred: usize = 0;
+                let mut incomplete: usize = 0;
                 if current_checklist.borrow().len() > 0 {
                     let chk_data = &mut (*current_checklist.borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map);
+                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map, &mut incomplete, &mut deferred);
                     });
                 }
                 if let ChecklistAction::Pop(idx) = ret_val {
