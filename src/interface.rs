@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 struct CurrentChecklist {
     chk_id: usize,
+    name: String,
     responses: Vec<Response>,
     previous: Option<Box<CurrentChecklist>>,
 }
@@ -19,7 +20,15 @@ impl CurrentChecklist {
             .commands.iter()
             .map(|_| Response::None)
             .collect();
-        CurrentChecklist {  chk_id, responses, previous: None }
+        let name = chk_vec
+            .get(chk_id)
+            .unwrap()
+            .path.split("/")
+            .collect::<Vec<_>>()
+            .last()
+            .unwrap()
+            .to_string();
+        CurrentChecklist {  chk_id, name, responses, previous: None }
     }
 }
 
@@ -264,7 +273,8 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
 pub fn run_pc_app(settings: &mut settings::Settings) {
     let clst = checklists::get_all_checklists(settings);
 
-    let mut current_checklist: Rc<RefCell<Vec<CurrentChecklist>>> = Rc::new(RefCell::new(vec![]));
+    let mut current_checklist: Vec<Rc<RefCell<Vec<CurrentChecklist>>>> = vec![];
+    let mut current_checklist_index = 0;
     let mut checklist_name_map: HashMap<String, usize> = HashMap::new();
     for (idx, i) in clst.iter().enumerate() {
         let v = checklist_name_map.insert(i.path.clone(), idx);
@@ -287,16 +297,28 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                         ui.horizontal(|ui| {
                             let resp = ui.button(&c.path);
                             if resp.clicked() {
-                                current_checklist = Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)]));
+                                current_checklist.insert(0, Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)])));
+                                current_checklist_index = 0;
                             }
                             resp.context_menu(|ui| {
                                 if ui.button("Make current").clicked() {
+                                    if current_checklist.len() == 0 {
+                                        current_checklist.push(Rc::new(RefCell::new(vec![])));
+                                    }
+                                    current_checklist[current_checklist_index]
+                                        .borrow_mut()
+                                        .insert(0, CurrentChecklist::from_checklist(idx, &clst));
                                     ui.close_menu();
                                 }
                                 if ui.button("Make last").clicked() {
+                                    current_checklist[current_checklist_index]
+                                        .borrow_mut()
+                                        .push(CurrentChecklist::from_checklist(idx, &clst));
                                     ui.close_menu();
                                 }
                                 if ui.button("Into new tab").clicked() {
+                                    current_checklist
+                                        .insert(0, Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)])));
                                     ui.close_menu();
                                 }
                             });
@@ -305,7 +327,22 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                     }
                 });
             });
-            if current_checklist.borrow().len() != 0 {
+            if current_checklist.len() != 0 {
+                egui::TopBottomPanel::top("open_tabs").show(ctx, |ui| {
+                    egui::ScrollArea::horizontal().scroll_bar_visibility(
+                        egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden
+                    ).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            for (idx, tab) in current_checklist.iter().enumerate() {
+                                let btn = egui::Button::new(&tab.borrow()[0].name).rounding(egui::Rounding::ZERO);
+                                let resp = ui.add(btn);
+                                if resp.clicked() {
+                                    current_checklist_index = idx; 
+                                };
+                            }
+                        });
+                    });
+                });
                 egui::TopBottomPanel::bottom("bottom_progress_counter").show(ctx, |ui|{
                     ui.horizontal(|ui| {
                         let total_tasks = complete + incomplete + deferred;
@@ -326,7 +363,8 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                         }
                         if want_to_end_checklist {
                             if ui.button("End checklists now?").clicked() {
-                                current_checklist = Rc::new(RefCell::new(vec![]));
+                                current_checklist.remove(current_checklist_index);
+                                current_checklist_index = 0;
                                 want_to_end_checklist = false;
                             }
                         }
@@ -335,22 +373,26 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
             }
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut ret_val = ChecklistAction::Nothing;
-                if current_checklist.borrow().len() > 0 {
-                    let chk_data = &mut (*current_checklist.borrow_mut())[0];
+                if current_checklist.len() > 0 {
+                    let chk_data = &mut (*current_checklist[current_checklist_index].borrow_mut())[0];
                     let chk_idx = chk_data.chk_id;
                     let chk = clst.get(chk_idx).unwrap();
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         deferred = 0;
                         incomplete = 0;
                         complete = 0;
-                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist, &checklist_name_map, &mut incomplete, &mut deferred, &mut complete);
+                        ret_val = display_checklist(ui, &chk.commands, &mut chk_data.responses, true, &current_checklist[current_checklist_index], &checklist_name_map, &mut incomplete, &mut deferred, &mut complete);
                     });
                 }
                 if let ChecklistAction::Pop(idx) = ret_val {
-                    current_checklist.borrow_mut().remove(idx);
+                    current_checklist[current_checklist_index].borrow_mut().remove(idx);
+                    if current_checklist[current_checklist_index].borrow().len() == 0 {
+                        current_checklist.remove(current_checklist_index);
+                        current_checklist_index = 0;
+                    }
                 }
                 else if let ChecklistAction::Prepend(idx) = ret_val {
-                    current_checklist.borrow_mut().insert(0, CurrentChecklist::from_checklist(idx, &clst));
+                    current_checklist[current_checklist_index].borrow_mut().insert(0, CurrentChecklist::from_checklist(idx, &clst));
                 }
             });
         });
