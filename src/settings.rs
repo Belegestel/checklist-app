@@ -18,6 +18,12 @@ impl Settings {
         toml::from_str(&std::fs::read_to_string("./settings.toml").unwrap()).expect("Cannot parse the settings file")
     }
     pub fn write_settings(&self) {
-        std::fs::File::open("./settings.toml").unwrap().write(toml::to_string(self).unwrap().as_bytes()).unwrap();
+        std::fs::OpenOptions::new().write(true).open("./settings.toml").unwrap().write(toml::to_string(self).unwrap().as_bytes()).unwrap();
+    }
+    pub fn validate_settings(&self) -> bool {
+        for i in self.checklist_roots.iter() {
+            if !std::fs::metadata(i).unwrap().is_dir() { return false }
+        }
+        return true
     }
 }
