@@ -285,16 +285,28 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (idx, c) in clst.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.button(&c.path).clicked() {
+                            let resp = ui.button(&c.path);
+                            if resp.clicked() {
                                 current_checklist = Rc::new(RefCell::new(vec![CurrentChecklist::from_checklist(idx, &clst)]));
                             }
+                            resp.context_menu(|ui| {
+                                if ui.button("Make current").clicked() {
+                                    ui.close_menu();
+                                }
+                                if ui.button("Make last").clicked() {
+                                    ui.close_menu();
+                                }
+                                if ui.button("Into new tab").clicked() {
+                                    ui.close_menu();
+                                }
+                            });
                             ui.label(c.tags.join(" "));
                         });
                     }
                 });
             });
             if current_checklist.borrow().len() != 0 {
-                egui::TopBottomPanel::top("top_progress_counter").show(ctx, |ui|{
+                egui::TopBottomPanel::bottom("bottom_progress_counter").show(ctx, |ui|{
                     ui.horizontal(|ui| {
                         let total_tasks = complete + incomplete + deferred;
                         let compl_ratio = if total_tasks == 0 { 0 } else { 100 * complete / total_tasks };
