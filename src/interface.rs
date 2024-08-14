@@ -340,6 +340,7 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                         )
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
+                                let mut remove_tab = None;
                                 for (idx, tab) in current_checklist.iter().enumerate() {
                                     let btn = egui::Button::new(&tab.borrow()[0].name)
                                         .rounding(egui::Rounding::ZERO);
@@ -369,6 +370,32 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                                             }
                                         );
                                     });
+                                    for (idx, ((up, dn), del)) in up_btn
+                                        .iter()
+                                        .zip(down_btn.iter())
+                                        .zip(del_btn.iter())
+                                        .enumerate() {
+                                            if up.clicked() {
+                                                if idx != 0 {
+                                                    current_checklist[current_checklist_index].borrow_mut().swap(idx, idx - 1);
+                                                }
+                                            }
+                                            if dn.clicked() {
+                                                if idx + 1 < current_checklist[current_checklist_index].borrow().len() {
+                                                    current_checklist[current_checklist_index].borrow_mut().swap(idx, idx + 1);
+                                                }
+                                            }
+                                            if del.clicked() {
+                                                current_checklist[current_checklist_index].borrow_mut().remove(idx);
+                                                if current_checklist[current_checklist_index].borrow().len() == 0 {
+                                                    remove_tab = Some(idx);
+                                                }
+                                            }
+                                        }
+                                }
+                                if let Some(idx) = remove_tab {
+                                    current_checklist.remove(idx);
+                                    current_checklist_index = 0;
                                 }
                             });
                         });
