@@ -15,6 +15,9 @@ do the laundry
 // Custom responses for "check" or "defer". Semicolon separated. Prefix with "= " to mark custom responses.
 = <obv;maybe later> check if this works
 
+// Forces to complete previous tasks before continuing with the checklist
+<barrier>
+
 // Non-deferrable check
 = <definitely> This must work
 

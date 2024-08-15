@@ -88,7 +88,7 @@ fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String
     res
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize, complete_tasks_no: &mut usize) -> ChecklistAction {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, mut enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize, complete_tasks_no: &mut usize) -> ChecklistAction {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
@@ -263,6 +263,73 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                     ui.add_enabled(false, egui::Button::new(txt));
                 }
             },
+            checklists::Command::ProgressCheck => {
+                if !enabled {
+                    ui.label(
+                        egui::RichText::new("Progress checked")
+                        .heading()
+                    );
+                }
+                else {
+                    let is_checklist_finished = *incomplete_tasks_no == 0 && *deferred_tasks_no == 0;
+                    if is_checklist_finished {
+                        ui.label(
+                            egui::RichText::new("Progress checked")
+                                .color(egui::Color32::GREEN)
+                                .heading()
+                        );
+                    }
+                    else {
+                        enabled = false;
+                        ui.label(
+                            egui::RichText::new("Progress checked")
+                                .color(egui::Color32::YELLOW)
+                                .heading()
+                        );
+                        if !is_checklist_finished {
+                            if *incomplete_tasks_no == 0 {
+                                ui.label(format!("Deferred: {}", *deferred_tasks_no));
+                            }
+                            else if *deferred_tasks_no == 0 {
+                                ui.label(format!("Incomplete: {}", *incomplete_tasks_no));
+                            }
+                            else {
+                                ui.label(format!("Incomplete: {}, deferred: {}", *incomplete_tasks_no, *deferred_tasks_no));
+                            }
+                        }
+                    }
+                }
+            },
+            checklists::Command::AcknowledgeCheck => {
+                if !enabled {
+                    ui.label(
+                        egui::RichText::new("Checklists acknowledged")
+                            .heading()
+                    );
+                }
+                else {
+                    ui.label(
+                        egui::RichText::new("Checklists acknowledged")
+                            .color(
+                                if *incomplete_tasks_no == 0 { egui::Color32::GREEN }
+                                else { egui::Color32::YELLOW }
+                            )
+                            .heading()
+                    );
+                    if *incomplete_tasks_no != 0 { enabled = false; }
+                    if *incomplete_tasks_no == 0 && *deferred_tasks_no != 0 {
+                        ui.label(format!("Deferred: {}", *deferred_tasks_no));
+                    }
+                    else if *incomplete_tasks_no != 0 {
+                        if *deferred_tasks_no == 0 {
+                            ui.label(format!("Incomplete: {}", *incomplete_tasks_no));
+                        }
+                        else {
+                            ui.label(format!("Incomplete: {}, deferred: {}", *incomplete_tasks_no, *deferred_tasks_no));
+                        }
+                    }
+                }
+            }
             _ => panic!(),
         };
     }

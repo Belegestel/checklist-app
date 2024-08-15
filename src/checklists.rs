@@ -27,6 +27,8 @@ pub enum Command {
     Conditional { condition: String, variants: Vec<(String, Vec<Command>)> },
     Break,
     End,
+    ProgressCheck,
+    AcknowledgeCheck,
 }
 impl Command {
     pub fn make_box(content: String) -> Self { Self::Box { content } }
@@ -47,6 +49,8 @@ impl Command {
     pub fn make_conditional(condition: String, variants: Vec<(String, Vec<Command>)>) -> Self { Self::Conditional { condition, variants } }
     pub fn make_break() -> Self { Self::Break }
     pub fn make_end() -> Self { Self::End }
+    pub fn make_progcheck() -> Self { Self::ProgressCheck }
+    pub fn make_ackcheck() -> Self { Self::AcknowledgeCheck }
 }
 
 #[allow(unused_parens)] // more metadata possible in the future
@@ -175,6 +179,12 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                 }
                 else if line == "<end>" {
                     commands.push(Command::make_end());
+                }
+                else if line.to_lowercase() == "<progresscheck>" {
+                    commands.push(Command::make_progcheck());
+                }
+                else if line.to_lowercase() == "<acknowledgecheck>" {
+                    commands.push(Command::make_ackcheck());
                 }
                 else if line.starts_with("= ") {
                     let line = line.splitn(2, " ").collect::<String>().chars().skip(1).collect::<String>();
