@@ -73,6 +73,8 @@ It allows the user to end the checklist in a given spot. It is usable only after
 <end>
 ```
 It is automatically added at the end of the checklist.
+## Links
+Links can be placed within comments or boxes. They allow the user to open a new checklist. To create a link, place in double square brackets the relative path to the file from the root.
 ## Progress guards 
 Progress guards deny access to the remainder of the checklist unless a condition is fulfilled.
 ### Acknowledge check
