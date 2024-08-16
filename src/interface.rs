@@ -10,6 +10,7 @@ struct CurrentChecklist {
     chk_id: usize,
     name: String,
     responses: Vec<Response>,
+    variables: HashMap<String, UserVariable>,
 }
 impl CurrentChecklist {
     fn from_checklist(chk_id: usize, chk_vec: &Vec<checklists::Checklist>) -> Self {
@@ -27,8 +28,15 @@ impl CurrentChecklist {
             .last()
             .unwrap()
             .to_string();
-        CurrentChecklist {  chk_id, name, responses }
+        CurrentChecklist {  chk_id, name, responses, variables: HashMap::new() }
     }
+}
+
+enum UserVariable {
+    SInt(i32),
+    UInt(u32),
+    Float(f32),
+    String(String),
 }
 
 enum Response {
@@ -42,6 +50,20 @@ enum ChecklistAction {
     Nothing,
     Pop(usize),
     Prepend(usize),
+}
+
+fn insert_variables_into_text(text: &str, user_variables: &HashMap<String, UserVariable>) -> String {
+    let mut text = text.to_string();
+    for (key, value) in user_variables.iter() {
+        let new_replace = match value {
+            UserVariable::String(v) => v.to_string(),
+            UserVariable::UInt(v) => v.to_string(),
+            UserVariable::SInt(v) => v.to_string(),
+            UserVariable::Float(v) => v.to_string(),
+        };
+        text = text.replace(&format!("@{}", key), &new_replace);
+    }
+    text
 }
 
 fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String, usize>, enabled: bool) -> ChecklistAction {
@@ -88,16 +110,18 @@ fn parse_text(ui: &mut egui::Ui, text: &str, checklist_name_map: &HashMap<String
     res
 }
 
-fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, mut enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize, complete_tasks_no: &mut usize) -> ChecklistAction {
+fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, responses: &mut Vec<Response>, mut enabled: bool, clst_vec: &Rc<RefCell<Vec<CurrentChecklist>>>, clst_name_map: &HashMap<String, usize>, incomplete_tasks_no: &mut usize, deferred_tasks_no: &mut usize, complete_tasks_no: &mut usize, user_variables: &mut HashMap<String, UserVariable>) -> ChecklistAction {
     while responses.len() < clst.len() { responses.push(Response::None); }
     for (cmd, resp) in clst.iter().zip(responses) {
         match cmd {
             checklists::Command::Comment { content } => { 
-                let res = parse_text(ui, content, clst_name_map, enabled);
+                let with_vars = insert_variables_into_text(content, user_variables);
+                let res = parse_text(ui, &with_vars, clst_name_map, enabled);
                 if let ChecklistAction::Nothing = res {}
                 else { return res }
             },
             checklists::Command::Check { content, responses } => {
+                let content = insert_variables_into_text(content, user_variables);
                 ui.horizontal(|ui| {
                     let content = egui::RichText::new(content).color(
                         if !enabled { egui::Color32::DARK_GRAY }
@@ -144,14 +168,16 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 });
             },
             checklists::Command::Box { content } => {
+                let content = insert_variables_into_text(content, user_variables);
                 let mut res = ChecklistAction::Nothing;
                 ui.group(|ui| {
-                    res = parse_text(ui, content, clst_name_map, enabled);
+                    res = parse_text(ui, &content, clst_name_map, enabled);
                 });
                 if let ChecklistAction::Nothing = res {}
                 else { return res }
             },
             checklists::Command::Conditional { condition, variants } => {
+                let condition = insert_variables_into_text(condition, user_variables);
                 if enabled {
                     if let Response::None = *resp { *incomplete_tasks_no += 1; }
                     else { *complete_tasks_no += 1 }
@@ -174,6 +200,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                     for chunk in &variants.iter().enumerate().chunks(3) {
                         ui.horizontal(|ui| {
                             for (idx, (i, subcom)) in chunk {// Choice display
+                                let i = insert_variables_into_text(i, user_variables);
                                 let col = {
                                     if let Response::Cond(val, _) = *resp {
                                         if !enabled || val != idx { egui::RichText::new(i).color(egui::Color32::DARK_GRAY) }
@@ -200,6 +227,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                 let mut ret_val = ChecklistAction::Nothing;
                 ui.group(|ui| {
                     for (idx, (i, subcommands)) in variants.iter().enumerate() { // Subcommands
+                        let display_i = insert_variables_into_text(i, user_variables);
                         let col = if enabled {
                             if let Response::Cond(i, _) = *resp {
                                 if i == idx { egui::Color32::GREEN }
@@ -207,10 +235,10 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                             }
                             else { egui::Color32::WHITE }
                         } else { egui::Color32::DARK_GRAY };
-                        ui.label(egui::RichText::new(i).color(col));
+                        ui.label(egui::RichText::new(display_i).color(col));
                         if let Response::Cond(ridx, ref mut responses) = *resp {
                             ui.group(|ui| {
-                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no);
+                                let val = display_checklist(ui, subcommands, responses, idx == ridx && enabled, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no, user_variables);
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -218,7 +246,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         else {
                             ui.group(|ui| {
                                 // Responses useless, creating dummy vec
-                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no); 
+                                let val = display_checklist(ui, subcommands, &mut vec![], false, clst_vec, clst_name_map, incomplete_tasks_no, deferred_tasks_no, complete_tasks_no, user_variables); 
                                 if let ChecklistAction::Nothing = val {}
                                 else { ret_val = val; }
                             });
@@ -329,7 +357,52 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                         }
                     }
                 }
-            }
+            },
+            checklists::Command::VariableDefinition { name, type_id, question } => {
+                if !user_variables.contains_key(name) {
+                    let new_value = {
+                        if type_id == "si" { UserVariable::SInt(0) }
+                        else if type_id == "ui" { UserVariable::UInt(0) }
+                        else if type_id == "fl" { UserVariable::Float(0.0) }
+                        else if type_id == "str" { UserVariable::String(String::new()) }
+                        else { panic!("Incorrect variable type provided: {}", type_id) }
+                    };
+                    user_variables.insert(name.clone(), new_value);
+                }
+                match user_variables.get(name).unwrap() {
+                    UserVariable::Float(_) => { if type_id != "fl" { panic!("Variable shadowing not supported.") }},
+                    UserVariable::SInt(_) => { if type_id != "si" { panic!("Variable shadowing not supported.") }},
+                    UserVariable::UInt(_) => { if type_id != "ui" { panic!("Variable shadowing not supported.") }},
+                    UserVariable::String(_) => { if type_id != "str" { panic!("Variable shadowing not supported.") }},
+                }
+                ui.horizontal(|ui| {
+                    let question = egui::RichText::new(question)
+                        .color(
+                            if !enabled { egui::Color32::DARK_GRAY }
+                            else if let Response::Check = *resp { egui::Color32::GREEN }
+                            else { egui::Color32::YELLOW }
+                        );
+                    ui.label(question);
+                    let response = match user_variables.get_mut(name).unwrap() {
+                        UserVariable::SInt(ref mut v) => { ui.add_enabled(enabled, egui::DragValue::new(v).speed(0.1)) },
+                        UserVariable::UInt(ref mut v) => { ui.add_enabled(enabled, egui::DragValue::new(v).speed(0.1)) },
+                        UserVariable::Float(ref mut v) => { ui.add_enabled(enabled, egui::DragValue::new(v).speed(0.1)) },
+                        UserVariable::String(ref mut v) => { ui.add_enabled(enabled, egui::TextEdit::singleline(v)) },
+                        _ => panic!("How did we get here?"),
+                    };
+                    if response.clicked() || response.changed() { 
+                        *resp = Response::Check;
+                    }
+                    if enabled {
+                        match resp {
+                            Response::Defer => *deferred_tasks_no += 1,
+                            Response::None => *incomplete_tasks_no += 1,
+                            Response::Check => *complete_tasks_no += 1,
+                            _ => {}
+                        };
+                    }
+                });
+            },
             _ => panic!(),
         };
     }
@@ -535,6 +608,7 @@ pub fn run_pc_app(settings: &mut settings::Settings) {
                             &mut incomplete,
                             &mut deferred,
                             &mut complete,
+                            &mut chk_data.variables
                         );
                     });
                 }

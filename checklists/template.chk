@@ -15,11 +15,14 @@ do the laundry
 // Custom responses for "check" or "defer". Semicolon separated. Prefix with "= " to mark custom responses.
 = <obv;maybe later> check if this works
 
-// Forces to complete previous tasks before continuing with the checklist
-<barrier>
+// Forces to complete or defer previous tasks before continuing with the checklist. Only skipping is disallowed.
+<acknowledgecheck>
 
 // Non-deferrable check
 = <definitely> This must work
+
+// Forces to complete previous tasks before continuing with the checklist
+<progresscheck>
 
 // Horizontal break
 <break>
@@ -66,5 +69,28 @@ do the laundry
     </no>
 </?>
 
+// You can also ask the user to input some values:
+// Syntax: @[variable name] [variable type] Question preceding the variable. Optional.
+
+// Signed integers
+@a si Give me a signed integer.
+// Unsigned integers
+@b ui Or an unsigned?
+// Fractions 
+@c fl Screw it, I want a fraction!
+// Text
+@d str Or just write whatever you want.
+
+<?> Does @a change?
+  <yes>
+    # Wonderful! Variables will be present in all custom text, including conditional questions and answers!
+  </yes>
+  <@d>
+    # Now that's a fancy variant...
+    <box>
+      And here we have all four variables: @a, @b, @c and "@d"!
+    </box>
+  </@d>
+</?>
 
 <end>

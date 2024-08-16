@@ -29,6 +29,7 @@ pub enum Command {
     End,
     ProgressCheck,
     AcknowledgeCheck,
+    VariableDefinition { name: String, type_id: String, question: String },
 }
 impl Command {
     pub fn make_box(content: String) -> Self { Self::Box { content } }
@@ -51,6 +52,7 @@ impl Command {
     pub fn make_end() -> Self { Self::End }
     pub fn make_progcheck() -> Self { Self::ProgressCheck }
     pub fn make_ackcheck() -> Self { Self::AcknowledgeCheck }
+    pub fn var_def(name: String, type_id: String, question: String) -> Self { Self::VariableDefinition { name, type_id: type_id.to_lowercase().to_string(), question } }
 }
 
 #[allow(unused_parens)] // more metadata possible in the future
@@ -161,12 +163,14 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                 if line == "<box>" { 
                     reading_to_buf = 1;
                     buftype = "box";
+                    buffer = String::new();
                     continue;
                 }
                 else if line.starts_with("<?>") {
                     reading_to_buf = 1;
                     buftype = "?";
                     condition = line.splitn(2, " ").skip(1).collect();
+                    buffer = String::new();
                     continue;
                 }
 
@@ -196,6 +200,16 @@ fn parse_file_content(file_content: &str, path: &str) -> Vec<Command> {
                         match variants.next() { Some(v) => Some(v.to_string()), None => None },
                     );
                     commands.push(Command::make_check(text, variants));
+                }
+                else if line.starts_with("@") {
+                    let mut line = line[1..].splitn(3, char::is_whitespace);
+                    let name = line.next().expect("Empty @ sign in file.").to_string();
+                    let vartype = line.next().expect("No type designation provided for a variable").to_string();
+                    let question = match line.next() {
+                        Some(s) => s.to_string(),
+                        None => String::new(),
+                    };
+                    commands.push(Command::var_def(name, vartype, question));
                 }
                 else { // Standard check with default
                     commands.push(Command::make_check(line.to_string(), (None, None)));
