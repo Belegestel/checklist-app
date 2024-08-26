@@ -91,3 +91,26 @@ This check allows access only after the user has completed all preceding checks.
 <progressCheck>
 ```
 This check is not case sensitive to allow for more readable syntax.
+## Variables
+Variables can be defined with the following syntax:
+```
+@[variable name] [variable type] [Prompt]
+```
+For example
+```
+@my_age ui How old are you?
+```
+prompts the user for his age.
+There are following types:
+- `si` - signed integer
+- `ui` - unsigned integer
+- `fl` - floating point number
+- `str` - string of text
+
+To use a variable somewhere in the checklist, just use `@name`. It'll automatically be replaced. Variables can be used anywhere - even in if responses! 
+### Expressions
+Expressions allow you to perform some simple caalculations. Expressions ought to be placed between `@[` and `]@`. The variables within the expression still shall be preceded with `@`. For example, a shopping list check might look like this:
+```
+Buy @[@parents + @children]@ bananas for the whole family
+```
+And `@[@parents + @children]@` would be the sum of `@parents` and `@children`.

@@ -2,6 +2,7 @@ use crate::checklists;
 use crate::settings;
 use egui;
 use eframe;
+use evalexpr;
 use itertools::Itertools;
 use std::{ rc::Rc, cell::RefCell };
 use std::collections::HashMap;
@@ -54,6 +55,8 @@ enum ChecklistAction {
 
 fn insert_variables_into_text(text: &str, user_variables: &HashMap<String, UserVariable>) -> String {
     let mut text = text.to_string();
+
+    // Free variables in text
     for (key, value) in user_variables.iter() {
         let new_replace = match value {
             UserVariable::String(v) => v.to_string(),
@@ -62,6 +65,21 @@ fn insert_variables_into_text(text: &str, user_variables: &HashMap<String, UserV
             UserVariable::Float(v) => v.to_string(),
         };
         text = text.replace(&format!("@{}", key), &new_replace);
+    }
+
+    // Parsing expressions
+    let expr_start: Vec<usize> = text.match_indices("@[").map(|x| x.0).collect();
+    let expr_end: Vec<usize> = text.match_indices("]@").map(|x| x.0).collect();
+    for (start_idx, end_idx) in expr_start.iter().zip(expr_end.iter()) {
+        let expr_value = evalexpr::eval(&text[*start_idx + 2 .. *end_idx]);
+        // text.replace_range
+    }
+    while let (Some(start_idx), Some(end_idx)) = (
+        text.match_indices("@[").map(|x| x.0).next(),
+        text.match_indices("]@").map(|x| x.0).next()
+    ) {
+        let expr_value = evalexpr::eval(&text[start_idx + 2 .. end_idx]).unwrap();
+        text.replace_range(start_idx..end_idx + 2, &format!("{:.2}", &expr_value));
     }
     text
 }
@@ -286,6 +304,7 @@ fn display_checklist(ui: &mut egui::Ui, clst: &Vec<checklists::Command>, respons
                             ui.label(format!("Incomplete: {}, deferred: {}", *incomplete_tasks_no, *deferred_tasks_no));
                         }
                     }
+                    enabled = false;
                 }
                 else {
                     ui.add_enabled(false, egui::Button::new(txt));

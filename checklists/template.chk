@@ -89,8 +89,12 @@ do the laundry
     # Now that's a fancy variant...
     <box>
       And here we have all four variables: @a, @b, @c and "@d"!
+      We also know that @a + @b * @c = @[@a + @b * @c]@
     </box>
   </@d>
+  <@[@a + @b]@>
+    And this variant is a sum of @a (a) and @b (b)
+  </@[@a + @b]@>
 </?>
 
 <end>
